@@ -227,7 +227,7 @@ footer{text-align:center; font-size:11.5px; color:#a1a89a; padding:30px 0 10px;}
 
   <!-- LOG TABLE -->
   <div class="card log-card">
-    <h2><span class="num">3</span> Drop-off log <span style="font-weight:400; text-transform:none; color:#8a917f; margin-left:6px;">(saved automatically, shared across this app)</span></h2>
+    <h2><span class="num">3</span> Drop-off log <span style="font-weight:400; text-transform:none; color:#8a917f; margin-left:6px;">(saved in this browser)</span></h2>
     <div style="overflow-x:auto;">
       <table>
         <thead>
@@ -308,8 +308,10 @@ const els = {
 };
 
 function todayISO(){
+  // Local date. toISOString() uses UTC, which is still yesterday in the UAE until 4 am
   const d = new Date();
-  return d.toISOString().slice(0,10);
+  const two = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 }
 function fmtDate(iso){
   if(!iso) return '';
@@ -336,7 +338,7 @@ function updatePreview(){
 [els.name, els.items, els.weight, els.date].forEach(el => el.addEventListener('input', updatePreview));
 updatePreview();
 
-// ---------- Persistent storage (shared across the team using this app) ----------
+// ---------- Persistent storage (this browser only) ----------
 async function loadEntries(){
   return JSON.parse(
     localStorage.getItem('recyclingLog') || '[]'
@@ -361,7 +363,9 @@ async function saveEntry(entry){
 }
 
 async function deleteEntry(id){
-  await window.storage.delete('entry:' + id, true);
+  const entries = (await loadEntries()).filter(e => e.id !== id);
+  localStorage.setItem('recyclingLog', JSON.stringify(entries));
+  if(currentEntry && currentEntry.id === id) currentEntry = null;
   await renderLog();
 }
 
@@ -475,16 +479,23 @@ document.getElementById('btnDownload').addEventListener('click', async ()=>{
 });
 
 // ---------- Email settings ----------
+const DEFAULT_CFG = {
+  service: 'service_8nnn035',
+  template: 'template_hp7i4ot',
+  key: '7WvScGWCZTQugfyO8'
+};
+
+// Settings saved on this device win over the defaults
 async function loadCfg(){
-  return {
-    service: 'service_8nnn035',
-    template: 'template_hp7i4ot',
-    key: '7WvScGWCZTQugfyO8'
-  };
+  try{
+    return { ...DEFAULT_CFG, ...JSON.parse(localStorage.getItem('emailCfg') || '{}') };
+  }catch(e){
+    return { ...DEFAULT_CFG };
+  }
 }
 
 async function saveCfg(cfg){
-  return true;
+  localStorage.setItem('emailCfg', JSON.stringify(cfg));
 }
 
 document.getElementById('btnSaveCfg').addEventListener('click', async ()=>{
@@ -496,7 +507,7 @@ document.getElementById('btnSaveCfg').addEventListener('click', async ()=>{
   try{
     await saveCfg(cfg);
     if(cfg.key && window.emailjs){ try{ emailjs.init({ publicKey: cfg.key }); }catch(e){} }
-    showStatus(els.cfgStatus, 'Email settings saved for this app.', 'ok');
+    showStatus(els.cfgStatus, 'Email settings saved on this device.', 'ok');
   }catch(e){
     showStatus(els.cfgStatus, 'Could not save settings — storage error.', 'err');
   }
